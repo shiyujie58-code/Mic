@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>麦克风测试</title>
+<style>
+body{margin:0;padding:16px;font:16px/1.5 -apple-system,"PingFang SC",sans-serif;background:#fafaf7;color:#1d1d1b;max-width:560px;margin:0 auto}
+@media (prefers-color-scheme:dark){body{background:#171716;color:#f0f0ea}.c{background:#222220!important;border-color:#37372f!important}}
+h1{font-size:22px}
+.c{background:#fff;border:1px solid #e2e2dc;border-radius:14px;padding:14px;margin-bottom:14px}
+.c h2{font-size:16px;margin:0 0 8px}
+button,select{font:inherit;border-radius:10px;padding:12px;width:100%;margin-bottom:8px}
+button{background:#c4552d;color:#fff;border:0;font-weight:600}
+.bar{height:12px;background:#ccc;border-radius:6px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:#2d7a4b}
+.st{margin-top:10px;word-break:break-word}
+.ok{color:#2d9a5b}.er{color:#d33}
+.res{font-size:20px;margin-top:10px}
+</style>
+</head>
+<body>
+<h1>麦克风测试</h1>
+<div class="c"><h2>环境信息</h2><div id="env"></div></div>
+<div class="c"><h2>测试 1：麦克风权限</h2>
+<button id="b1">点我测试麦克风</button>
+<div class="bar"><i id="lv"></i></div>
+<div class="st" id="s1">点击后选“允许”，然后说话，绿条会跳动。</div></div>
+<div class="c"><h2>测试 2：语音识别</h2>
+<select id="lang"><option value="zh-CN">中文</option><option value="uz-UZ">乌兹别克语</option></select>
+<button id="b2">点我开始识别</button>
+<div class="st" id="s2">说完一句话后会显示文字。</div>
+<div class="res" id="r2"></div></div>
+<script>
+const $=id=>document.getElementById(id);
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+$("env").innerHTML="安全网址：<b>"+(window.isSecureContext?"是":"否")+"</b><br>支持录音：<b>"+(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia?"是":"否")+"</b><br>支持语音识别：<b>"+(SR?"是":"否")+"</b>";
+let stream,raf;
+$("b1").onclick=async()=>{
+  const s=$("s1");s.className="st";
+  try{
+    stream=await navigator.mediaDevices.getUserMedia({audio:true});
+    s.textContent="麦克风已打开，请说话。绿条在跳就说明成功。";s.className="st ok";
+    const ctx=new (window.AudioContext||window.webkitAudioContext)();
+    if(ctx.state==="suspended")await ctx.resume();
+    const an=ctx.createAnalyser();an.fftSize=512;
+    ctx.createMediaStreamSource(stream).connect(an);
+    const d=new Uint8Array(an.fftSize);
+    cancelAnimationFrame(raf);
+    const loop=()=>{an.getByteTimeDomainData(d);let m=0;for(const v of d)m=Math.max(m,Math.abs(v-128));
+      $("lv").style.width=Math.min(100,m/128*250)+"%";raf=requestAnimationFrame(loop)};
+    loop();
+  }catch(e){s.textContent="失败："+e.name+" "+(e.message||"");s.className="st er"}
+};
+$("b2").onclick=()=>{
+  const s=$("s2"),r=$("r2");r.textContent="";s.className="st";
+  if(!SR){s.textContent="这个浏览器不支持语音识别。";s.className="st er";return}
+  const rec=new SR();rec.lang=$("lang").value;rec.interimResults=true;
+  rec.onstart=()=>{s.textContent="正在听，请说话…";$("b2").disabled=true};
+  rec.onresult=ev=>{let t="";for(const x of ev.results)t+=x[0].transcript;r.textContent=t};
+  rec.onerror=ev=>{s.textContent="识别出错："+ev.error;s.className="st er"};
+  rec.onend=()=>{$("b2").disabled=false;if(s.className.indexOf("er")<0){s.textContent=r.textContent?"完成。":"没有听到内容。"}};
+  rec.start();
+};
+</script>
+</body>
+</html>
